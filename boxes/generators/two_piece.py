@@ -64,6 +64,10 @@ Set *hi* larger than *h* to leave gap between the inner and outer shell. This ca
             "--extend_corners",  action="store", type=boolarg, default=False,
             help="extend windows around corners to connect with adjacent windows")
 
+        self.argparser.add_argument(
+            "--merged_plate",  action="store", type=boolarg, default=False,
+            help="merge bottom and lid plates into single piece with both finger joint patterns")
+
     def window_callback(self, width, height, extend_left=False, extend_right=False):
         """Callback to add centered rectangular window/hole with optional corner extensions
 
@@ -133,12 +137,12 @@ Set *hi* larger than *h* to leave gap between the inner and outer shell. This ca
                     if has_windows and self.window_side1:
                         extend_left = self.window_side4  # Connect to side 4
                         extend_right = self.window_side2  # Connect to side 2
-                        self.rectangularWall(x+d, height, "fFeF",
+                        self.rectangularWall(x+d, height, "eFeF",
                                            callback=[lambda w=x+d, h=height, el=extend_left, er=extend_right:
                                                     self.window_callback(w, h, el, er)],
                                            move="right")
                     else:
-                        self.rectangularWall(x+d, height, "fFeF", move="right")
+                        self.rectangularWall(x+d, height, "eFeF", move="right")
 
                     # Side 2: Left Y wall (connects to side 1 on left, side 3 on right)
                     if has_windows and self.window_side2:
@@ -155,12 +159,12 @@ Set *hi* larger than *h* to leave gap between the inner and outer shell. This ca
                     if has_windows and self.window_side3:
                         extend_left = self.window_side2  # Connect to side 2
                         extend_right = self.window_side4  # Connect to side 4
-                        self.rectangularWall(x+d, height, "fFeF",
+                        self.rectangularWall(x+d, height, "eFeF",
                                            callback=[lambda w=x+d, h=height, el=extend_left, er=extend_right:
                                                     self.window_callback(w, h, el, er)],
                                            move="right")
                     else:
-                        self.rectangularWall(x+d, height, "fFeF", move="right")
+                        self.rectangularWall(x+d, height, "eFeF", move="right")
 
                     # Side 4: Right Y wall (connects to side 3 on left, side 1 on right)
                     if has_windows and self.window_side4:
@@ -174,11 +178,50 @@ Set *hi* larger than *h* to leave gap between the inner and outer shell. This ca
                         self.rectangularWall(y+d, height, "ffef", move="right")
             else:
                 with self.saved_context():
-                    self.rectangularWall(x+d, height, "fFeF", move="right")
+                    self.rectangularWall(x+d, height, "eFeF", move="right")
                     self.rectangularWall(y+d, height, "ffef", move="right")
-                    self.rectangularWall(x+d, height, "fFeF", move="right")
+                    self.rectangularWall(x+d, height, "eFeF", move="right")
                     self.rectangularWall(y+d, height, "ffef", move="right")
             self.rectangularWall(y, height, "ffef", move="up only")
 
-        self.rectangularWall(x, y, "hhhh", bedBolts=None, move="right")
-        self.rectangularWall(x+d, y+d, "FFFF", bedBolts=None, move="right")
+        if self.merged_plate:
+            # Draw the merged plate with both edge patterns
+            # Get edge settings for proper positioning
+            t = self.thickness
+            f_edge = self.edges["F"]
+
+            # Draw the outer rectangle with finger joints on two opposite sides
+            self.rectangularWall(x+d, y+2*d, "eFeF", bedBolts=None, move="right")
+
+            # Now manually draw the finger holes that would be on the inner (bottom) plate
+            # The 'h' edge draws finger holes at a specific offset from the edge
+            dist = f_edge.settings.edge_width
+
+            # Calculate the offset to position finger holes correctly
+            # We need to go back to where the rectangle was drawn
+            overallwidth = x + 2 * d
+
+            with self.saved_context():
+                # Move back to the start of the rectangle we just drew
+                self.moveTo(-overallwidth, -d-f_edge.spacing()/2)
+
+                # Move to the inner rectangle position (accounting for edge spacing)
+                self.moveTo(f_edge.spacing(), f_edge.spacing())
+
+                # Center the inner finger holes - the outer plate is x+d by y+2*d
+                # The inner plate is x by y, so offset to center it
+                self.moveTo(d/2, d)
+
+                # Now position for bottom edge finger holes
+                self.moveTo(0, dist + t/2)
+                # Draw finger holes along bottom edge (parallel to x axis)
+                self.fingerHolesAt(0, 0, x, angle=0)
+
+                # Draw finger holes along top edge (parallel to x axis)
+                self.moveTo(0, y+d/2)
+                self.fingerHolesAt(0, 0, x, angle=0)
+            self.rectangularWall(x+2*d, y+2*d, "eeee", bedBolts=None, move="right")
+        else:
+            # Original behavior: separate plates
+            self.rectangularWall(x, y, "hhhh", bedBolts=None, move="right")
+            self.rectangularWall(x+d, y+d, "FFFF", bedBolts=None, move="right")
